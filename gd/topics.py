@@ -9,4 +9,5 @@ TOPICS = [
     "Freshers should join a startup rather than an MNC",
     "A college degree is no longer necessary for a tech career",
     "Is India ready for electric vehicles?",
+    “Moonlighting: A Right to Financial Freedom or a Breach of Professional Ethics?”,
 ]
