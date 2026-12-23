@@ -1,197 +1,174 @@
-# SPARK — Smart Placement Assessment & Recruitment Kit
+# SPARK
+### Smart Placement Assessment & Recruitment Kit
 
-SPARK is an AI-powered placement preparation platform that combines video resume coaching, multi-agent group discussion simulation, and adaptive mock interviews in a single Flask application.
+SPARK is a web-based interview preparation and assessment application built with Flask. It brings together three practice modules: a Video Resume Coach, an AI-powered Group Discussion Simulator, and an Adaptive Mock Interview.
 
-Designed for students and job seekers, it provides a practical environment to improve self-introduction, communication, interview answers, and preparation for campus recruitment. SPARK supports both cloud AI services and locally hosted models, with offline speech and camera-coaching capabilities after initial setup.
+The application is designed to help candidates practise presenting themselves, communicating in group discussions, and answering role-relevant interview questions. Its feedback is intended for practice and self-improvement, not as a validated hiring decision.
 
-## Modules at a glance
+---
 
-| Module | Purpose | Route |
-| --- | --- | --- |
-| Video Resume Coach | Record or upload a video and receive transcript-based feedback with live delivery cues | `/` |
-| Group Discussion Simulator | Participate in or observe a discussion with configurable AI participants | `/gd/` |
-| Mock Interview | Practise resume- or job-description-based questions and receive a structured report | `/mock-interview/` |
+## Modules
 
-## 1. Video Resume Coach
+### 1. Video Resume Coach
 
-- Guided video-resume recording with target-role input and automatically advancing prompts.
-- Webcam and microphone capture using browser media APIs.
-- Live posture, eye-contact and lighting cues during camera preview; pose and face tracking use MediaPipe in the browser.
-- Video uploads in MP4, WebM, MOV and M4V formats (100 MB request limit).
-- Automatic speech transcription through local faster-whisper when installed, with optional OpenAI Whisper fallback.
-- Manual transcript entry when automatic transcription is unavailable.
-- Transcript-based feedback with a score, strengths, improvement suggestions, and a sample script.
-- AI evaluation using OpenAI or LM Studio, with an explicitly labelled basic rubric when neither is available.
+Record a video introduction using the browser camera or upload an existing video.
 
-The live camera cues are for practice; they are not part of a validated video-quality or personality assessment. Uploaded videos used for review are removed after processing.
+**Features**
+- Guided video-resume prompts that advance during recording.
+- Browser-based live posture, eye-contact and lighting guidance.
+- Webcam and microphone recording using browser media APIs.
+- Video upload support for MP4, WebM, MOV and M4V files (up to 100 MB).
+- Speech transcription using local Whisper when configured, or the OpenAI transcription API when available.
+- Interview-introduction feedback with a score, strengths, improvement suggestions and a suggested script.
+- A basic transcript-based rubric when an AI feedback provider is unavailable.
 
-## 2. Multi-Agent Group Discussion Simulator
+The feedback evaluates the transcript. It does not claim to assess a candidate's actual speaking quality, accent, facial expression or body language.
 
-SPARK simulates campus-style discussions with configurable AI agents. Students can join a conversation or observe how different participants construct and respond to arguments.
+### 2. Group Discussion Simulator
 
-### Features
+Practise a structured group discussion with AI participants, either by joining the discussion or observing it.
 
-- Choose a built-in topic or enter a custom one.
-- Select between 2 and 8 AI participants, with four default personas.
-- Customise participant personalities and discussion length.
-- Join mode: speak, type a response, or pass a turn.
-- Watch mode: observe a discussion among AI participants.
-- Randomised opening order and simulated debate positions.
-- Floor management that prioritises addressed participants and balances speaking opportunities.
-- Automatic model/provider assignment and fallback when a provider fails.
-- Voice input and individual spoken replies using local speech models or browser speech APIs.
-- A participation report after completing a joined discussion, with five dimensions scored out of 20 and actionable suggestions.
+**Features**
+- Join mode and watch-only mode.
+- Built-in discussion topics.
+- Four default AI personas: Rohan, Priya, Arjun and Meera.
+- Advanced setup for 2–8 AI participants and optional custom personality prompts.
+- Opening statements, discussion rounds and a conclusion.
+- Student turns, pass option and participant responses.
+- Optional browser speech input and text-to-speech.
+- Optional offline speech-to-text with Faster-Whisper and offline voice generation with Kokoro.
+- A participation report after a completed discussion that the student joined.
 
-### Default personas
+AI participants can use configured cloud providers or supported local model services. If no model service is available, the simulator can use clearly identified demo dialogue.
 
-| Participant | Role | Discussion style |
-| --- | --- | --- |
-| Rohan | Dominator | Presents strong opinions and challenges competing positions |
-| Priya | Analyst | Uses examples, reasoning and evidence |
-| Arjun | Devil's advocate | Questions assumptions and introduces counterarguments |
-| Meera | Consensus builder | Connects ideas, seeks common ground and summarises |
+### 3. Adaptive Mock Interview
 
-When both Rohan and Arjun are included, their assigned stances are opposite.
+Practise an interview using a resume, job description or manually supplied context.
 
-### Discussion flow
+**Features**
+- Accepts PDF, DOCX, TXT and Markdown source documents, or pasted text.
+- Role, experience-level and difficulty configuration.
+- Questions generated using a local model through LM Studio when available.
+- Follow-up questions based on the candidate's previous answers.
+- A thinking-time control.
+- Browser webcam coaching using MediaPipe Face Landmarker.
+- Final practice report with an overall score, score breakdown, strengths, improvement areas and per-answer review.
 
-1. **Opening:** Participants give opening statements in random order. In join mode, the student receives a slot.
-2. **Discussion:** An agent opens the floor. The student speaks or passes, followed by AI responses. Watch mode proceeds through AI turns.
-3. **Conclusion:** The student may conclude; otherwise the designated AI participant concludes.
-4. **Review:** Joined discussions produce a participation report using AI feedback or a basic fallback rubric.
+The webcam feature records aggregate sustained-look-away cues for practice feedback. It does **not** identify cheating or establish that a candidate has behaved dishonestly. The interview scoring is an explainable practice rubric, not a validated recruitment assessment.
 
-## 3. Adaptive Mock Interview
+---
 
-The mock interview module uses the candidate's resume or a job description to create a personalised practice session.
+## Technology Stack
 
-### Features
+| Area | Technologies |
+|---|---|
+| Backend | Python, Flask |
+| Frontend | HTML, CSS, JavaScript |
+| Browser media | `getUserMedia`, `MediaRecorder`, Web Speech API, SpeechSynthesis |
+| AI providers | OpenAI, Google Gemini, Groq, NVIDIA, OpenRouter |
+| Local model services | LM Studio, Ollama (where supported by the module) |
+| Speech processing | Faster-Whisper, Kokoro ONNX |
+| Browser-based vision | MediaPipe |
+| Document processing | pypdf, Python ZIP/XML processing for DOCX |
+| Deployment | Docker, Docker Compose |
 
-- Upload a PDF, DOCX, TXT or Markdown document (up to 5 MB), or paste its text.
-- Configure target role, experience level and interview difficulty.
-- Generate contextual interview questions using an LM Studio chat model.
-- Ask answer-specific follow-up questions when the model is available; use guided questions otherwise.
-- Answer by typing or speaking, then review the transcript before submitting.
-- Read questions aloud with local Kokoro voices or available browser speech synthesis.
-- Deliberate thinking-time control with a visible timer.
-- Optional webcam-based attention coaching with browser-side face-landmark analysis.
-- Final practice report featuring a score, strengths, improvements, and a four-part breakdown.
+---
 
-### Evaluation
+## Project Structure
 
-| Dimension | Maximum points in the fallback rubric |
-| --- | ---: |
-| Answer coverage | 30 |
-| Depth and examples | 25 |
-| Clarity and structure | 25 |
-| Role preparation | 20 |
-| **Total** | **100** |
-
-The system attempts local model evaluation when LM Studio is available and falls back to the built-in scoring rubric otherwise. Camera analysis remains in the browser; attention observations are submitted as derived cues for feedback, not raw webcam footage. Intentional thinking time is treated separately from sustained look-away patterns.
-
-**SPARK does not use attention cues to infer cheating, honesty or suitability for employment.** All scores are practice feedback, not validated recruitment decisions.
-
-## AI providers and fallback
-
-SPARK separates provider integration from application logic so it can use different AI backends.
-
-| Provider | Configuration |
-| --- | --- |
-| OpenAI | `OPENAI_API_KEY`, `OPENAI_MODEL` |
-| Google Gemini | `GEMINI_API_KEY`, `GEMINI_MODEL` |
-| Groq | `GROQ_API_KEY`, `GROQ_MODEL` |
-| NVIDIA | `NVIDIA_API_KEY`, `NVIDIA_MODEL` |
-| OpenRouter | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` |
-| LM Studio | `LM_STUDIO_URL`, `LM_STUDIO_MODEL` |
-| Ollama | `OLLAMA_URL` (optional `OLLAMA_MODEL`) |
-
-Provider support is module-specific:
-
-- **Group discussion:** configured cloud providers, LM Studio and Ollama, with automatic fallback and clearly labelled scripted demo responses as a last resort.
-- **Video resume feedback:** OpenAI or LM Studio, followed by the basic rubric.
-- **Video transcription:** faster-whisper locally, optional OpenAI Whisper, or manual transcript entry.
-- **Mock interview:** LM Studio for question generation and evaluation; guided questions and rubric if the local model is unavailable.
-
-Set `PREFER_LOCAL=1` to prioritise local AI for the video resume evaluator and group discussion. To keep those modules strictly local, leave the cloud API keys unset; local preference alone does not disable cloud fallback.
-
-## Architecture
-
-```mermaid
-flowchart TD
-    U[Student / Job seeker] --> B[Browser workspace]
-    B --> F[Flask backend]
-    F --> V[Video resume coach]
-    F --> G[Group discussion engine]
-    F --> M[Mock interview engine]
-    G --> R[Provider routing]
-    R --> C[Configured cloud AI providers]
-    R --> L[LM Studio / Ollama]
-    V --> E[OpenAI / LM Studio / rubric]
-    M --> Q[LM Studio / guided rubric]
-    V --> W[Local faster-whisper]
-    G --> W
-    M --> W
-    G --> T[Local Kokoro TTS]
-    M --> T
-    B --> P[Browser-side MediaPipe coaching]
+```text
+SPARK_Mock_Interview/
+├── app.py
+├── config/
+│   └── provider_config.py
+├── gd/
+│   ├── agents.py
+│   ├── floor.py
+│   ├── llm.py
+│   ├── personas.py
+│   ├── report.py
+│   ├── routes.py
+│   ├── session.py
+│   └── topics.py
+├── mock/
+│   └── routes.py
+├── providers/
+│   ├── base.py
+│   ├── gemini_provider.py
+│   ├── groq_provider.py
+│   ├── lmstudio_provider.py
+│   ├── local_tts.py
+│   ├── local_whisper.py
+│   ├── nvidia_provider.py
+│   ├── openai_provider.py
+│   ├── openrouter_provider.py
+│   └── provider_factory.py
+├── templates/
+│   ├── contact.html
+│   ├── gd.html
+│   ├── index.html
+│   ├── mock_interview.html
+│   └── result.html
+├── static/
+│   ├── css/
+│   └── js/
+├── tests/
+│   └── test_routing.py
+├── uploads/
+├── setup_offline.py
+├── requirements.txt
+├── Dockerfile
+├── docker-compose.yml
+└── .env.example
 ```
 
-## Technology stack
+---
 
-| Layer | Technologies |
-| --- | --- |
-| Backend | Python, Flask |
-| Frontend | HTML, CSS, JavaScript, Jinja templates |
-| AI | LLM provider adapters, persona prompts, local model inference |
-| Speech recognition | faster-whisper, optional OpenAI Whisper |
-| Text-to-speech | Kokoro ONNX, browser speech synthesis |
-| Computer vision | MediaPipe Face and Pose Landmarkers |
-| Document processing | pypdf, Python standard library for DOCX and text |
-| Media processing | FFmpeg and ffprobe |
-| Deployment | Docker, Docker Compose |
-| Testing | Python unittest-based routing and scoring tests |
+## Getting Started
 
-## Getting started
+### Requirements
 
-### Prerequisites
+- Python 3.10 or later.
+- pip.
+- A modern browser such as Chrome or Edge.
+- FFmpeg available on `PATH` for video validation and audio extraction/transcription.
+- Optional: API keys for cloud AI providers, or a locally running LM Studio/Ollama service.
 
-- Python 3.10–3.13 recommended (Python 3.11 is used in the Docker image).
-- Git and a supported browser such as Chrome or Edge.
-- FFmpeg and ffprobe on your PATH for automatic video validation and audio extraction.
-- Internet for dependency installation and the initial offline model downloads.
-- Optional: LM Studio, Ollama, or API credentials for the desired provider.
-
-### Install locally
-
-Clone the repository:
+### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Kajal-lakra/SPARK.git
-cd SPARK
+git clone https://github.com/YOUR_USERNAME/YOUR_REPOSITORY.git
+cd YOUR_REPOSITORY
 ```
 
-Create a virtual environment.
+Replace the example repository URL with the actual GitHub URL. If the repository has a different directory name, enter that directory instead.
+
+### 2. Create a virtual environment
 
 **Windows PowerShell**
 
 ```powershell
-py -3.11 -m venv venv
+py -m venv venv
 .\venv\Scripts\Activate.ps1
 ```
 
-**macOS/Linux**
+**macOS / Linux**
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
-Install dependencies:
+### 3. Install dependencies
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install --upgrade pip
+pip install -r requirements.txt
 ```
 
-Create a local environment file if configuring providers.
+### 4. Configure environment variables
+
+Copy the example configuration:
 
 **Windows PowerShell**
 
@@ -199,135 +176,252 @@ Create a local environment file if configuring providers.
 Copy-Item .env.example .env
 ```
 
-**macOS/Linux**
+**macOS / Linux**
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` with the provider settings you need. Keep actual API keys private.
+Open `.env` and add the API keys and model settings you intend to use. You do not need to configure every provider.
 
-Start SPARK:
+Example:
+
+```env
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
+
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-120b
+
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash
+
+NVIDIA_API_KEY=
+NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=openrouter/free
+
+LM_STUDIO_URL=http://localhost:1234/v1
+LM_STUDIO_MODEL=
+LM_API_TOKEN=
+
+OLLAMA_URL=http://localhost:11434
+PREFER_LOCAL=0
+
+FLASK_DEBUG=0
+WHISPER_MODEL=base.en
+```
+
+Use the supplied `.env.example` as the source of truth for all supported settings and defaults. Provider and model availability can change over time.
+
+**Important:** Never commit `.env` or publish API keys. The repository's `.gitignore` is configured to exclude `.env`.
+
+### 5. Run the application
 
 ```bash
 python app.py
 ```
 
-Open [http://127.0.0.1:5000](http://127.0.0.1:5000). Allow camera and microphone permissions as needed. Browser media access requires localhost or HTTPS.
+Open the application in your browser:
 
-## Local AI and offline setup
+```text
+http://127.0.0.1:5000
+```
+
+The main page provides navigation to the available modules.
+
+| Module | URL |
+|---|---|
+| Video Resume Coach | `http://127.0.0.1:5000/` |
+| Group Discussion Simulator | `http://127.0.0.1:5000/gd/` |
+| Mock Interview | `http://127.0.0.1:5000/mock-interview/` |
+
+Camera and microphone access should be tested on `localhost` or an HTTPS deployment.
+
+---
+
+## AI Provider Configuration
+
+SPARK supports multiple AI providers. Configure only the services you want to use.
+
+| Provider / service | Configuration |
+|---|---|
+| OpenAI | `OPENAI_API_KEY`, `OPENAI_MODEL` |
+| Google Gemini | `GEMINI_API_KEY`, `GEMINI_MODEL` |
+| Groq | `GROQ_API_KEY`, `GROQ_MODEL` |
+| NVIDIA | `NVIDIA_API_KEY`, `NVIDIA_MODEL` |
+| OpenRouter | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` |
+| LM Studio | `LM_STUDIO_URL`, `LM_STUDIO_MODEL`, optional `LM_API_TOKEN` |
+| Ollama | `OLLAMA_URL` and the relevant local model configuration |
 
 ### LM Studio
 
-1. Download a compatible chat model in LM Studio and load it.
-2. Start its local API server (default port 1234).
-3. Configure the following settings in `.env` if needed:
+1. Install and open LM Studio.
+2. Download a compatible chat model.
+3. Start the local server from the Developer/Server section.
+4. Confirm that the server is listening at the configured URL, normally `http://localhost:1234/v1`.
+5. Optionally set `LM_STUDIO_MODEL` to the model identifier shown by LM Studio.
+6. Set `PREFER_LOCAL=1` when the relevant provider-routing flow should try local services before cloud providers.
 
-```dotenv
-LM_STUDIO_URL=http://localhost:1234/v1
-LM_STUDIO_MODEL=
-PREFER_LOCAL=1
+The Mock Interview module uses LM Studio for local question generation when a model is available. If it is unavailable, the module can fall back to its built-in question bank.
+
+### Ollama
+
+Install Ollama, download a model and start its local service. The Group Discussion provider routing can use installed Ollama models when configured and available.
+
+For example:
+
+```bash
+ollama pull llama3.2
 ```
 
-Leave `LM_STUDIO_MODEL` empty to let SPARK attempt model selection. A context length of at least 8192 is recommended for video resume review. Performance depends on the selected model and available hardware.
+Check the model name and local service URL against your Ollama installation.
 
-Use `python check_lmstudio.py` to help diagnose local model connectivity.
+### Provider and fallback behaviour
 
-### Offline speech and camera coaching
+Provider selection and fallback order differ by module. The Group Discussion simulator can distribute participants across configured providers and try alternatives when a provider fails. The Video Resume Coach has its own feedback/transcription fallback paths. The Mock Interview module uses its local-model question generation path and built-in questions when necessary.
 
-After installing dependencies, run once while connected to the internet:
+Do not assume that configuring a provider for one module automatically makes every feature in all modules use that provider.
+
+---
+
+## Optional Offline Components
+
+The project includes `setup_offline.py` to download assets used by the offline/browser-independent coaching and speech features.
+
+Run it from the project root:
 
 ```bash
 python setup_offline.py
 ```
 
-The setup script downloads these resources into `vendor/`:
+Run this once while connected to the internet. It downloads the required MediaPipe assets, Whisper model and Kokoro voice files into `vendor/`.
 
-- MediaPipe vision runtime and pose/face landmark models.
-- faster-whisper speech-recognition model (default: `base.en`; configurable via `WHISPER_MODEL`).
-- Kokoro ONNX speech synthesis model and voice assets.
+You can choose a Faster-Whisper model using `WHISPER_MODEL` in `.env`, for example:
 
-The model files are intentionally not included in Git. With these assets and a running local LLM, the core practice features can run without cloud API calls. Browser speech-recognition and CDN fallbacks may require internet; external fonts and cloud providers also require connectivity. Kokoro is supported by the project dependency configuration on Python versions below 3.14.
+```env
+WHISPER_MODEL=base.en
+```
 
-### Docker
+Available model choices depend on Faster-Whisper/CTranslate2 support and your hardware. Smaller models generally use fewer resources; larger models may take longer and require more memory.
 
-With Docker and a recent Docker Compose installation:
+FFmpeg is still required by the Video Resume Coach for video probing and audio extraction.
+
+---
+
+## Docker Setup
+
+Docker is an alternative to running the application directly in a Python virtual environment.
+
+Requirements:
+- Docker Desktop or Docker Engine.
+- Docker Compose.
+- Internet access during the image build to install dependencies and download the configured offline assets.
+
+Build and start:
 
 ```bash
 docker compose up -d --build
 ```
 
-Then open [http://localhost:5000](http://localhost:5000).
+Open:
 
-The build installs FFmpeg, Python dependencies and offline speech and vision assets. It requires internet during setup and sufficient storage for the downloaded models.
+```text
+http://localhost:5000
+```
 
-The Compose configuration points LM Studio and Ollama requests to the host machine:
+View logs:
 
-- LM Studio: `http://host.docker.internal:1234/v1`
-- Ollama: `http://host.docker.internal:11434`
+```bash
+docker compose logs -f web
+```
 
-Start the required local model server separately and make sure it is reachable from the container.
-
-To stop SPARK:
+Stop the application:
 
 ```bash
 docker compose down
 ```
 
-## Practice without an API key
+The Compose configuration maps the application to port `5000`, mounts selected project directories for development, and configures the container to reach host-based LM Studio and Ollama services through `host.docker.internal`.
 
-- **Video Resume:** enter a transcript manually or use offline Whisper, then receive basic rubric feedback or LM Studio feedback.
-- **Group Discussion:** use a locally hosted model or observe clearly labelled scripted demo responses.
-- **Mock Interview:** use LM Studio for adaptive questions and evaluation, or use guided questions and rubric-based feedback.
+The container runs with Flask debug mode disabled. If you change the Python dependencies or offline model configuration, rebuild the image.
 
-A cloud subscription is not required for these local or basic modes.
+---
 
-## Repository structure
+## Tests
 
-```text
-SPARK/
-├── app.py                  # Flask entry point and video resume module
-├── config/
-│   └── provider_config.py  # AI provider configuration
-├── gd/                     # Personas, routing, turns, sessions and GD reports
-├── mock/
-│   └── routes.py           # Mock interview API, questions and evaluation
-├── providers/              # Cloud/local AI, speech recognition and TTS adapters
-├── static/
-│   ├── css/                # Workspace and module styling
-│   └── js/                 # Recording, discussion and interview interaction
-├── templates/              # Flask HTML templates
-├── tests/                  # Routing and scoring tests
-├── uploads/                # Temporary video upload directory
-├── setup_offline.py         # Download local speech and vision assets
-├── check_lmstudio.py        # Local model connectivity utility
-├── requirements.txt
-├── Dockerfile
-├── docker-compose.yml
-├── .env.example
-└── README.md
-```
+The repository includes routing and Group Discussion session/report tests.
 
-## Testing
-
-Run the included tests after installing the dependencies:
+Run the tests from the project root:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The included tests cover provider distribution, discussion flow, fallback routing, local-model priority and basic scoring. Manual browser testing is still needed for camera permissions, recordings, spoken responses and model integration.
+For a running Docker container:
 
-## Privacy and current limitations
+```bash
+docker compose exec web python -m unittest discover -s tests -v
+```
 
-- SPARK is a development-stage practice application, not a production hiring or assessment system.
-- Scores are generated by LLMs or heuristic rubrics. They are not independently validated and may vary.
-- Video resume scoring primarily evaluates transcript content. Live camera cues provide coaching rather than validated body-language scores.
-- GD and mock interview sessions are stored in server memory and are lost when the server restarts.
-- Resume documents are parsed locally and are not saved as uploaded files. Extracted text and interview answers remain in the in-memory session.
-- Optional cloud AI services receive relevant audio or text. Browser speech recognition may also use an external service. Use these features with informed consent.
-- Production deployment requires authentication, request protection, secure secrets, retention controls, HTTPS, rate limits, session isolation and additional testing. Do not expose Flask's development or debug server to the public internet.
+These tests do not replace end-to-end checks of camera permissions, microphone input, live model APIs, audio playback or a production Docker deployment.
 
-## Project status
+---
 
-SPARK is an active three-module placement preparation prototype. The current implementation focuses on interactive practice, multi-provider AI routing, offline-ready speech processing, and explainable feedback rather than automated recruitment decisions.
+## Data Handling and Limitations
+
+- Group Discussion sessions are stored in server memory and are lost when the server restarts.
+- Mock Interview sessions are also maintained in memory.
+- The Mock Interview source document is parsed in memory; the route implementation does not persist the uploaded resume/job-description document.
+- The Video Resume Coach uses a temporary upload workflow; its uploaded video is removed after processing in the current implementation.
+- Optional cloud AI providers may receive prompts, transcripts or other data needed for the requested feature. Review the provider's data policies and obtain user consent before sending personal information.
+- Browser speech recognition may rely on an external browser speech service. It is not necessarily offline.
+- The local transcript rubric and mock-interview scoring are practice tools, not scientifically validated measures of candidate suitability.
+- Webcam attention cues are not proof of cheating and must not be treated as such.
+- Browser-based MediaPipe coaching may require internet access unless the offline assets have been downloaded and configured successfully.
+- Offline voice and transcription features require their optional model assets and compatible dependencies.
+
+### Before production deployment
+
+This repository is a project/demo application. A production deployment should add or review:
+
+- User authentication and access control.
+- CSRF protection and secure session management.
+- A generated, private `FLASK_SECRET_KEY`.
+- HTTPS, rate limiting and upload restrictions.
+- Persistent storage only where required, with retention and deletion controls.
+- Privacy notices and consent for camera, microphone and third-party AI processing.
+- Production-grade hosting rather than Flask's development server.
+- Monitoring, error handling and broader integration tests.
+
+---
+
+## Contributing
+
+Contributions and improvements are welcome.
+
+1. Fork the repository.
+2. Create a feature branch.
+3. Make and test your changes.
+4. Commit with a descriptive message.
+5. Open a Pull Request describing the changes.
+
+Example:
+
+```bash
+git checkout -b feature/your-feature
+git add .
+git commit -m "Add your feature"
+git push -u origin feature/your-feature
+```
+
+---
+
+## License
+
+No license is currently specified. Unless a license is added to this repository, the default copyright rules apply and reuse or redistribution is not automatically granted.
+
+---
+
+**SPARK | Smart Placement Assessment & Recruitment Kit**
