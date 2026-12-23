@@ -44,6 +44,7 @@ class GDSession:
         self.agents_left = 0              # agent replies still due in this round
         self.created = time.time()
         self.lock = threading.Lock()
+        self.report = None
         self.transcript = []              # list of {"id", "name", "text", "kind", "model"}
 
         # Random sides; Rohan and Arjun always disagree so there is a real debate.

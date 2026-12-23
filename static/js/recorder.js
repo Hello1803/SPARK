@@ -23,7 +23,6 @@
   const guidedControls = byId('guidedControls');
   const continuousControls = byId('continuousControls');
   // LIVE POSTURE COACH
-const postureCoach = byId('postureCoach');
 const postureFeedback = byId('postureFeedback');
 const postureFeedbackTitle = byId('postureFeedbackTitle');
 const postureFeedbackText = byId('postureFeedbackText');
@@ -34,7 +33,6 @@ let poseLandmarker = null;
 let postureAnimationId = null;
 
 // LIVE EYE CONTACT COACH
-const eyeContactCoach = byId('eyeContactCoach');
 const eyeContactFeedback = byId('eyeContactFeedback');
 const eyeContactTitle = byId('eyeContactTitle');
 const eyeContactText = byId('eyeContactText');
@@ -43,8 +41,67 @@ const eyeContactStatus = byId('eyeContactStatus');
 
 let faceLandmarker = null;
 let eyeContactAnimationId = null;
+const multiplePeopleFeedback = byId('multiplePeopleFeedback');
+const multiplePeopleTitle = byId('multiplePeopleTitle');
+const multiplePeopleText = byId('multiplePeopleText');
+const multiplePeopleStatus = byId('multiplePeopleStatus');
+const multiPersonOverlay = byId('multiPersonOverlay');
+let multiplePeopleSince = 0;
+let singlePersonSince = 0;
+let multiplePeopleWarningActive = false;
+const MULTIPLE_PEOPLE_CONFIRM_MS = 1100;
+const SINGLE_PERSON_CLEAR_MS = 900;
+
+function updateMultiplePeopleFeedback(title, message, type = 'good', status = 'CLEAR') {
+    if (!multiplePeopleFeedback) return;
+    multiplePeopleFeedback.className = `compact-coach-item ${type}`;
+    multiplePeopleTitle.textContent = title;
+    multiplePeopleText.textContent = message;
+    multiplePeopleStatus.textContent = status;
+    if (multiPersonOverlay) multiPersonOverlay.hidden = type !== 'error';
+}
+
+function monitorFaceCount(faceCount, timestamp) {
+    if (faceCount > 1) {
+        singlePersonSince = 0;
+        if (!multiplePeopleSince) multiplePeopleSince = timestamp;
+        if (!multiplePeopleWarningActive && timestamp - multiplePeopleSince >= MULTIPLE_PEOPLE_CONFIRM_MS) {
+            multiplePeopleWarningActive = true;
+        }
+        if (multiplePeopleWarningActive) {
+            updateMultiplePeopleFeedback(
+                `${faceCount} people detected`,
+                'Please ensure only you are visible in the video frame.',
+                'error',
+                'MULTIPLE PEOPLE'
+            );
+        } else {
+            updateMultiplePeopleFeedback('Checking frame…', 'Ensure only you are visible in the frame.', 'warning', 'CHECKING');
+        }
+    } else if (faceCount === 1) {
+        multiplePeopleSince = 0;
+        if (!singlePersonSince) singlePersonSince = timestamp;
+        if (multiplePeopleWarningActive && timestamp - singlePersonSince >= SINGLE_PERSON_CLEAR_MS) {
+            multiplePeopleWarningActive = false;
+        }
+        if (multiplePeopleWarningActive) {
+            updateMultiplePeopleFeedback('Multiple people detected', 'Please ensure only you are visible in the video frame.', 'error', 'MULTIPLE PEOPLE');
+        } else {
+            updateMultiplePeopleFeedback('Single-person frame', 'Good. Only one person is visible.', 'good', 'CLEAR');
+        }
+    } else {
+        multiplePeopleSince = 0;
+        singlePersonSince = 0;
+        if (multiplePeopleWarningActive) {
+            updateMultiplePeopleFeedback('Multiple people detected', 'Please ensure only you are visible in the video frame.', 'error', 'MULTIPLE PEOPLE');
+        } else {
+            updateMultiplePeopleFeedback('No face detected', 'Move into the frame and keep your face visible.', 'warning', 'NO FACE');
+        }
+    }
+    return multiplePeopleWarningActive;
+}
+
 // LIVE LIGHTING COACH
-const lightingCoach = byId('lightingCoach');
 const lightingFeedback = byId('lightingFeedback');
 const lightingTitle = byId('lightingTitle');
 const lightingText = byId('lightingText');
@@ -55,6 +112,137 @@ let lightingAnimationId = null;
 let lightingEnabled = false;
 let lightingLastUpdate = 0;
 let lightingLoading = false;
+
+// LIGHTWEIGHT FACE SHARPNESS (Laplacian variance, no ML model required)
+const sharpnessFeedback = byId('sharpnessFeedback');
+const sharpnessTitle = byId('sharpnessTitle');
+const sharpnessText = byId('sharpnessText');
+const sharpnessStatus = byId('sharpnessStatus');
+const sharpCanvas = document.createElement('canvas');
+sharpCanvas.width = 160; sharpCanvas.height = 120;
+const sharpContext = sharpCanvas.getContext('2d', { willReadFrequently: true });
+let sharpnessLastUpdate = 0;
+let sharpnessLowSince = 0;
+function updateSharpness(title, message, type, status) {
+  sharpnessFeedback.className = `compact-coach-item ${type}`;
+  sharpnessTitle.textContent = title; sharpnessText.textContent = message; sharpnessStatus.textContent = status;
+}
+function analyseFaceSharpness(landmarks, timestamp) {
+  if (!preview || preview.readyState < 2 || !sharpContext || !landmarks?.length) return;
+  if (timestamp - sharpnessLastUpdate < 900) return; sharpnessLastUpdate = timestamp;
+  try {
+    sharpContext.drawImage(preview, 0, 0, 160, 120);
+    const pts = landmarks[0];
+    let minX=1,minY=1,maxX=0,maxY=0;
+    for (const pt of pts) { minX=Math.min(minX,pt.x); minY=Math.min(minY,pt.y); maxX=Math.max(maxX,pt.x); maxY=Math.max(maxY,pt.y); }
+    const x=Math.max(0,Math.floor(minX*160)), y=Math.max(0,Math.floor(minY*120));
+    const w=Math.min(160-x,Math.ceil((maxX-minX)*160)), h=Math.min(120-y,Math.ceil((maxY-minY)*120));
+    if(w<18||h<18) return;
+    const data=sharpContext.getImageData(x,y,w,h).data;
+    const gray=new Float32Array(w*h);
+    for(let i=0,j=0;i<data.length;i+=4,j++) gray[j]=.299*data[i]+.587*data[i+1]+.114*data[i+2];
+    let sum=0,sumSq=0,count=0;
+    for(let yy=1;yy<h-1;yy++) for(let xx=1;xx<w-1;xx++){
+      const i=yy*w+xx; const lap=gray[i-1]+gray[i+1]+gray[i-w]+gray[i+w]-4*gray[i]; sum+=lap;sumSq+=lap*lap;count++;
+    }
+    const variance=(sumSq/count)-(sum/count)**2;
+    if(variance<48){ if(!sharpnessLowSince) sharpnessLowSince=timestamp; if(timestamp-sharpnessLowSince>1800) updateSharpness('Face appears blurry','Move slightly closer, improve focus, or clean the camera lens.','error','BLUR DETECTED'); else updateSharpness('Checking focus…','Hold still while focus is checked.','warning','CHECKING'); }
+    else if(variance<105){sharpnessLowSince=0;updateSharpness('Slightly soft image','Try improving focus or moving closer.','warning','SOFT');}
+    else {sharpnessLowSince=0;updateSharpness('Face looks sharp','Your face is clearly focused.','good','CLEAR');}
+  } catch(e){console.warn('Sharpness analysis:',e);}
+}
+
+// LOCAL AUDIO QUALITY MONITOR: YAMNet sound classification + basic level/clipping checks.
+// YAMNet is loaded on demand from MediaPipe CDN and processes microphone audio locally.
+const audioFeedback=byId('audioFeedback'), audioTitle=byId('audioTitle'), audioText=byId('audioText'), audioStatus=byId('audioStatus');
+let audioContext=null,audioAnalyser=null,audioMonitorId=null,audioSource=null,audioProcessor=null;
+let yamnetClassifier=null,yamnetReadyPromise=null,yamnetWindowBuffer=[],yamnetClassHistory=[];
+function updateAudioFeedback(title,message,type,status){audioFeedback.className=`compact-coach-item ${type}`;audioTitle.textContent=title;audioText.textContent=message;audioStatus.textContent=status;}
+async function loadYamnetClassifier(){
+  if(yamnetClassifier)return yamnetClassifier;
+  if(yamnetReadyPromise)return yamnetReadyPromise;
+  yamnetReadyPromise=(async()=>{
+    updateAudioFeedback('Loading sound classifier','Downloading the lightweight sound model for local background-audio checks…','warning','LOADING MODEL');
+    const mp=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@latest/+esm');
+    const resolver=await mp.FilesetResolver.forAudioTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@latest/wasm');
+    yamnetClassifier=await mp.AudioClassifier.createFromOptions(resolver,{
+      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/latest/yamnet.tflite'},
+      runningMode:'AUDIO_CLIPS',maxResults:8
+    });
+    updateAudioFeedback('Sound classifier ready','Audio is analysed locally for speech, conversation, music, and environmental sounds.','good','AI AUDIO ACTIVE');
+    return yamnetClassifier;
+  })();
+  try{return await yamnetReadyPromise;}catch(err){yamnetReadyPromise=null;console.warn('YAMNet load failed; using basic audio meter',err);updateAudioFeedback('AI sound classifier unavailable','Basic microphone level and clipping checks are active. Check your internet connection to load the sound model.','warning','BASIC MODE');return null;}
+}
+function processYamnetWindow(samples){
+  if(!yamnetClassifier||samples.length!==15600)return;
+  try{
+    const results=yamnetClassifier.classify(samples,16000);
+    const resultList=Array.isArray(results)?results:[results];
+    const rawCats=resultList.flatMap(r=>r?.classifications?.flatMap(h=>h?.categories||[])||[]);
+    const cats=rawCats.map(c=>({name:String(c.categoryName||c.displayName||'').toLowerCase(),score:c.score||0}));
+    const top=cats[0]||{name:'',score:0};
+    const music=cats.find(c=>c.name.includes('music')||c.name.includes('singing'));
+    const conversation=cats.find(c=>['conversation','speech babble','babbling','crowd','children shouting','people talking'].some(k=>c.name.includes(k)));
+    const noise=cats.find(c=>['traffic','vehicle','engine','fan','air conditioning','wind','rain','vacuum','mechanical','noise'].some(k=>c.name.includes(k)));
+    const speech=cats.find(c=>c.name==='speech'||c.name.includes('speech'));
+    const event={top, musicScore:music?.score||0,conversationScore:conversation?.score||0,noiseScore:noise?.score||0,speechScore:speech?.score||0};
+    yamnetClassHistory.push(event);if(yamnetClassHistory.length>5)yamnetClassHistory.shift();
+    const last3=yamnetClassHistory.slice(-3);
+    const musicHits=last3.filter(x=>x.musicScore>.38).length;
+    const conversationHits=last3.filter(x=>x.conversationScore>.28 || (x.top.name.includes('conversation')&&x.top.score>.3)).length;
+    const noiseHits=last3.filter(x=>x.noiseScore>.35).length;
+    if(conversationHits>=2){updateAudioFeedback('Multiple voices / conversation detected','Conversation-like audio detected. Ask others to stop talking and record in a quiet room.','error','CONVERSATION');}
+    else if(musicHits>=2){updateAudioFeedback('Background music detected','Music is being picked up. Turn it off before recording your video resume.','error','MUSIC');}
+    else if(noiseHits>=2){updateAudioFeedback('Background noise detected','Environmental noise is being picked up. Move to a quieter place or reduce the noise source.','warning','BACKGROUND NOISE');}
+    else if(top.name==='speech'&&top.score>.45){updateAudioFeedback('Speech detected','Your voice is detected. Keep the room quiet and speak naturally.','good','VOICE DETECTED');}
+    else if(top.score>.35){updateAudioFeedback('Sound detected','Detected: '+top.name+'. Keep the recording environment quiet.','warning','CHECK SOUND');}
+    else updateAudioFeedback('Audio environment looks clear','No strong music, conversation, or environmental sound detected in recent windows.','good','CLEAR');
+  }catch(err){console.warn('YAMNet inference failed',err);}
+}
+function startAudioMonitoring(mediaStream){
+  stopAudioMonitoring();
+  try{
+    audioContext=new (window.AudioContext||window.webkitAudioContext)();
+    audioAnalyser=audioContext.createAnalyser();audioAnalyser.fftSize=4096;audioAnalyser.smoothingTimeConstant=0.08;
+    audioSource=audioContext.createMediaStreamSource(mediaStream);audioSource.connect(audioAnalyser);
+    const samples=new Float32Array(audioAnalyser.fftSize);
+    let history=[],lastTick=0;
+    // ScriptProcessor feeds a 16-kHz mono stream to YAMNet. Its output is muted to avoid feedback.
+    audioProcessor=audioContext.createScriptProcessor(4096,1,1);
+    audioProcessor.onaudioprocess=(event)=>{
+      const input=event.inputBuffer.getChannelData(0),out=event.outputBuffer.getChannelData(0);out.fill(0);
+      if(!yamnetClassifier)return;
+      const rate=audioContext.sampleRate/16000;
+      const outputCount=Math.max(1,Math.round(input.length/rate));
+      for(let n=0;n<outputCount;n++){
+        const pos=Math.min(input.length-1,n*input.length/outputCount),i=Math.floor(pos),frac=pos-i;
+        const next=Math.min(input.length-1,i+1);
+        yamnetWindowBuffer.push(input[i]*(1-frac)+input[next]*frac);
+      }
+      while(yamnetWindowBuffer.length>=15600){const win=yamnetWindowBuffer.splice(0,15600);processYamnetWindow(Float32Array.from(win));}
+    };
+    audioSource.connect(audioProcessor);audioProcessor.connect(audioContext.destination);
+    loadYamnetClassifier();
+    const spectrum=new Float32Array(audioAnalyser.frequencyBinCount);
+    function tick(now){
+      if(!audioAnalyser)return;
+      if(now-lastTick<160){audioMonitorId=requestAnimationFrame(tick);return;}lastTick=now;
+      audioAnalyser.getFloatTimeDomainData(samples);audioAnalyser.getFloatFrequencyData(spectrum);
+      let sum=0,peak=0;for(const v of samples){sum+=v*v;peak=Math.max(peak,Math.abs(v));}
+      const rms=Math.sqrt(sum/samples.length),db=20*Math.log10(Math.max(rms,1e-6));
+      history.push(db);if(history.length>8)history.shift();
+      const avgDb=history.reduce((a,x)=>a+x,0)/history.length;
+      if(peak>.985)updateAudioFeedback('Audio clipping','Sound is distorting. Reduce microphone gain or move slightly farther away.','error','CLIPPING');
+      else if(avgDb<-48)updateAudioFeedback('Audio too quiet','Speak louder or move closer to the microphone.','warning','LOW LEVEL');
+      // Don't overwrite YAMNet's more meaningful sound classifications during normal level checks.
+      else if(!yamnetClassifier&&!yamnetReadyPromise)updateAudioFeedback('Audio level looks good','Microphone level is acceptable. AI sound classification will check for music and background noise.','good','LEVEL OK');
+      audioMonitorId=requestAnimationFrame(tick);
+    }
+    tick();
+  }catch(e){console.warn('Audio monitor unavailable',e);updateAudioFeedback('Audio check unavailable','Browser audio analysis is not supported here.','warning','UNAVAILABLE');}
+}
+function stopAudioMonitoring(){if(audioMonitorId!==null)cancelAnimationFrame(audioMonitorId);audioMonitorId=null;audioAnalyser=null;if(audioProcessor){audioProcessor.onaudioprocess=null;try{audioProcessor.disconnect();}catch{}audioProcessor=null;}if(audioSource){try{audioSource.disconnect();}catch{}}audioSource=null;if(audioContext){audioContext.close().catch(()=>{});audioContext=null;}yamnetWindowBuffer=[];yamnetClassHistory=[];}
 const lightingCanvas = document.createElement('canvas');
 const lightingContext = lightingCanvas.getContext('2d', {
     willReadFrequently: true
@@ -165,7 +353,7 @@ function updateLightingFeedback(brightness, difference) {
         if (lightingStatus) lightingStatus.textContent = "GOOD";
     }
 
-    lightingFeedback.className = `posture-feedback ${
+    lightingFeedback.className = `compact-coach-item ${
         lightingStatus?.textContent === "GOOD" ? "good" : "warning"
     }`;
 }
@@ -203,12 +391,44 @@ let eyeContactEnabled = false;
 // Eye gaze smoothing
 let gazeHistory = [];
 const GAZE_HISTORY_SIZE = 5;
+// Every camera/face geometry differs. Calibrate a "looking at the lens" baseline
+// for this session instead of relying on fixed iris coordinates.
+let gazeBaseline = null;
+let gazeCalibrationSamples = [];
 
 let postureLastMessage = '';
 let postureMessageSince = 0;
 let postureLastUpdate = 0;
 let postureLoading = false;
 let postureEnabled = false;
+
+// Detector files: served by this app (offline) if setup_offline.py has run, else from the internet.
+let mediapipeSourcesPromise = null;
+function mediapipeSources() {
+  mediapipeSourcesPromise ??= (async () => {
+    const local = '/vendor/mediapipe';
+    const offline = {
+      bundle: `${local}/vision_bundle.mjs`,
+      wasm: `${local}/wasm`,
+      pose: `${local}/models/pose_landmarker_lite.task`,
+      face: `${local}/models/face_landmarker.task`
+    };
+    const checks = await Promise.all(
+      [offline.bundle, offline.pose, offline.face].map((url) =>
+        fetch(url, { method: 'HEAD' }).then((r) => r.ok, () => false))
+    );
+    if (checks.every(Boolean)) return offline;
+    const cdn = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const models = 'https://storage.googleapis.com/mediapipe-models';
+    return {
+      bundle: `${cdn}/+esm`,
+      wasm: `${cdn}/wasm`,
+      pose: `${models}/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task`,
+      face: `${models}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`
+    };
+  })();
+  return mediapipeSourcesPromise;
+}
 
   const promptSets = {
     'General Fresher': [
@@ -364,7 +584,7 @@ function stopPromptTimer() {
 function updatePostureFeedback(title, message, type = 'good') {
     if (!postureFeedback) return;
 
-    postureFeedback.className = `posture-feedback ${type}`;
+    postureFeedback.className = `compact-coach-item ${type}`;
     postureFeedbackTitle.textContent = title;
     postureFeedbackText.textContent = message;
 
@@ -372,6 +592,7 @@ function updatePostureFeedback(title, message, type = 'good') {
         type === 'good' ? '✓' :
         type === 'warning' ? '!' :
         '◎';
+    if (postureStatus) postureStatus.textContent = type === 'good' ? 'GOOD' : type === 'warning' ? 'ADJUST' : 'CHECK';
 }
 
 async function initializePostureDetector() {
@@ -385,20 +606,16 @@ async function initializePostureDetector() {
     postureStatus.textContent = 'LOADING';
 
     try {
-        const vision = await import(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm'
-        );
-
-        const fileset = await vision.FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-        );
+        const files = await mediapipeSources();
+        const vision = await import(files.bundle);
+        const fileset = await vision.FilesetResolver.forVisionTasks(files.wasm);
 
         poseLandmarker = await vision.PoseLandmarker.createFromOptions(
             fileset,
             {
                 baseOptions: {
                     modelAssetPath:
-                        'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+                        files.pose
                 },
                 runningMode: 'VIDEO',
                 numPoses: 1,
@@ -425,7 +642,7 @@ async function initializePostureDetector() {
 
         updatePostureFeedback(
             'Posture detection unavailable',
-            'Check your internet connection and refresh the page to try again.',
+            'Run python setup_offline.py once (or connect to the internet), then refresh.',
             'warning'
         );
     } finally {
@@ -581,7 +798,7 @@ function analysePosture(result) {
 function updateEyeContactFeedback(title, message, type = 'good') {
     if (!eyeContactFeedback) return;
 
-    eyeContactFeedback.className = `posture-feedback ${type}`;
+    eyeContactFeedback.className = `compact-coach-item ${type}`;
     eyeContactTitle.textContent = title;
     eyeContactText.textContent = message;
 
@@ -589,12 +806,15 @@ function updateEyeContactFeedback(title, message, type = 'good') {
         type === 'good' ? '✓' :
         type === 'warning' ? '!' :
         '◎';
+    if (eyeContactStatus) eyeContactStatus.textContent = type === 'good' ? 'GOOD' : type === 'warning' ? 'ADJUST' : 'CHECK';
 }
 
 async function initializeEyeContactDetector() {
     if (eyeContactLoading) return;
     if (faceLandmarker) {
         gazeHistory = [];
+        gazeBaseline = null;
+        gazeCalibrationSamples = [];
         startEyeContactMonitoring();
         return;
     }
@@ -603,23 +823,19 @@ async function initializeEyeContactDetector() {
     eyeContactStatus.textContent = 'LOADING';
 
     try {
-        const vision = await import(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm'
-        );
-
-        const fileset = await vision.FilesetResolver.forVisionTasks(
-            'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-        );
+        const files = await mediapipeSources();
+        const vision = await import(files.bundle);
+        const fileset = await vision.FilesetResolver.forVisionTasks(files.wasm);
 
         faceLandmarker = await vision.FaceLandmarker.createFromOptions(
             fileset,
             {
                 baseOptions: {
                     modelAssetPath:
-                        'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
+                        files.face
                 },
                 runningMode: 'VIDEO',
-                numFaces: 1,
+                numFaces: 5,
                 minFaceDetectionConfidence: 0.5,
                 minFacePresenceConfidence: 0.5,
                 minTrackingConfidence: 0.5
@@ -643,7 +859,7 @@ async function initializeEyeContactDetector() {
 
         updateEyeContactFeedback(
             'Eye-contact detection unavailable',
-            'Check your internet connection and refresh the page.',
+            'Run python setup_offline.py once (or connect to the internet), then refresh.',
             'warning'
         );
     } finally {
@@ -679,7 +895,19 @@ function startEyeContactMonitoring() {
                 timestamp
             );
 
-            analyseEyeContact(result);
+            const detectedFaceCount = result.faceLandmarks?.length || 0;
+            const multiplePeopleDetected = monitorFaceCount(detectedFaceCount, timestamp);
+            if (multiplePeopleDetected) {
+                gazeHistory = [];
+                updateEyeContactFeedback(
+                    'Multiple people in frame',
+                    'For eye-contact coaching, keep only yourself visible in the frame.',
+                    'warning'
+                );
+            } else {
+                analyseEyeContact(result);
+                if (detectedFaceCount === 1) analyseFaceSharpness(result.faceLandmarks, timestamp);
+            }
 
         } catch (error) {
             console.error('Eye-contact analysis error:', error);
@@ -746,23 +974,25 @@ const vertical =
 function classifyGaze(eyeA, eyeB) {
     if (!eyeA || !eyeB) return 'uncertain';
 
-    // Horizontal direction thresholds
-    const lookingLeft =
-        eyeA.horizontal > 0.577 &&
-        eyeB.horizontal > 0.686;
+    if (!gazeBaseline) {
+        gazeCalibrationSamples.push(eyeA, eyeB);
+        if (gazeCalibrationSamples.length < 16) return 'calibrating';
+        gazeBaseline = gazeCalibrationSamples.reduce((total, eye) => ({
+            horizontal: total.horizontal + eye.horizontal,
+            vertical: total.vertical + eye.vertical,
+        }), { horizontal: 0, vertical: 0 });
+        gazeBaseline.horizontal /= gazeCalibrationSamples.length;
+        gazeBaseline.vertical /= gazeCalibrationSamples.length;
+        return 'calibrating';
+    }
 
-    const lookingRight =
-        eyeA.horizontal < 0.339 &&
-        eyeB.horizontal < 0.455;
-
-    // Vertical direction thresholds
-    const lookingUp =
-        eyeA.vertical < 0.434 &&
-        eyeB.vertical < 0.436;
-
-    const lookingDown =
-        eyeA.vertical > 0.479 &&
-        eyeB.vertical > 0.515;
+    const horizontal = ((eyeA.horizontal + eyeB.horizontal) / 2) - gazeBaseline.horizontal;
+    const vertical = ((eyeA.vertical + eyeB.vertical) / 2) - gazeBaseline.vertical;
+    // These are deliberate, generous tolerances around the user's own baseline.
+    const lookingLeft = horizontal > 0.09;
+    const lookingRight = horizontal < -0.09;
+    const lookingUp = vertical < -0.08;
+    const lookingDown = vertical > 0.08;
 
     const directions = [
         lookingLeft && 'left',
@@ -776,16 +1006,7 @@ function classifyGaze(eyeA, eyeB) {
 
     if (directions.length === 1) return directions[0];
 
-    // Straight-ahead tolerance around the calibrated baseline.
-    const horizontalStraight =
-        Math.abs(eyeA.horizontal - 0.427) < 0.055 &&
-        Math.abs(eyeB.horizontal - 0.598) < 0.055;
-
-    const verticalStraight =
-        Math.abs(eyeA.vertical - 0.464) < 0.035 &&
-        Math.abs(eyeB.vertical - 0.477) < 0.035;
-
-    if (horizontalStraight && verticalStraight) {
+    if (Math.abs(horizontal) < 0.055 && Math.abs(vertical) < 0.055) {
         return 'straight';
     }
 
@@ -910,6 +1131,15 @@ function analyseEyeContact(result) {
         return;
     }
 
+    if (gazeDirection === 'calibrating') {
+        updateEyeContactFeedback(
+            'Calibrating eye contact',
+            'Look naturally towards the camera for a moment. This avoids a fixed "looking up" guess.',
+            'good'
+        );
+        return;
+    }
+
     const feedback = {
         straight: {
             title: 'Excellent eye contact!',
@@ -1029,6 +1259,10 @@ function analyseEyeContact(result) {
     statusText.textContent = 'Requesting camera and microphone permission…';
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: true });
+      multiplePeopleSince = 0;
+      singlePersonSince = 0;
+      multiplePeopleWarningActive = false;
+      updateMultiplePeopleFeedback('Checking people…', 'Ensure only you are visible in the frame.', 'warning', 'WAITING');
       preview.controls = false;
       preview.removeAttribute('src');
       preview.srcObject = stream;
@@ -1041,8 +1275,9 @@ initializePostureDetector();
 // Start live eye-contact coaching
 initializeEyeContactDetector();
 
-// Start live lighting coaching
+// Start live lighting, face sharpness, and microphone quality monitoring
 startLightingMonitoring();
+startAudioMonitoring(stream);
 
       startRecord.disabled = false;
       startCamera.innerHTML = '<span>✓</span> Camera ready';
@@ -1188,6 +1423,10 @@ startLightingMonitoring();
   
   retakeRecord.addEventListener('click', () => {
     stopPromptTimer();
+    multiplePeopleSince = 0;
+    singlePersonSince = 0;
+    multiplePeopleWarningActive = false;
+    updateMultiplePeopleFeedback('Checking people…', 'Ensure only you are visible in the frame.', 'warning', 'WAITING');
 
     recordingStartedAt = null;
     allPromptsCompleted = false;
@@ -1211,6 +1450,7 @@ startLightingMonitoring();
       startPostureMonitoring();
       startEyeContactMonitoring();
       startLightingMonitoring();
+      startAudioMonitoring(stream);
       statusText.textContent = 'Ready for another take. Start recording when you are ready.';
       startRecord.disabled = false;
       studioState.innerHTML = '<span class="state-dot ready"></span> CAMERA READY';
@@ -1242,6 +1482,7 @@ uploadInput.addEventListener('change', () => {
     stopPostureMonitoring();
     stopEyeContactMonitoring();
     stopLightingMonitoring();
+    stopAudioMonitoring();
     uploadFeedback.textContent = '';
     uploadFeedback.className = 'upload-feedback';
 
@@ -1322,18 +1563,39 @@ uploadInput.addEventListener('change', () => {
         `Selected video: ${file.name}. Preview it before submitting.`;
 });
 
+  let reviewSubmissionInProgress = false;
   form.addEventListener('submit', (event) => {
+    // Prevent duplicate submissions from either review button, double-clicks,
+    // keyboard submission, or a fast repeated tap while the request is starting.
+    if (reviewSubmissionInProgress || form.dataset.submitting === 'true') {
+      event.preventDefault();
+      return;
+    }
+
     if (recorder && recorder.state !== 'inactive') {
       event.preventDefault();
       statusText.textContent = 'Please stop the recording before submitting.';
       return;
     }
+
+    reviewSubmissionInProgress = true;
+    form.dataset.submitting = 'true';
+
     if (roleSelect.value === 'Other' && customRole.value.trim()) {
       roleSelect.options[roleSelect.selectedIndex].value = customRole.value.trim();
     }
-    const submit = byId('submitBtn');
-    submit.disabled = true;
-    submit.innerHTML = 'Preparing your review…';
+
+    const submitButtons = [byId('submitBtn'), byId('quickReviewBtn')].filter(Boolean);
+    submitButtons.forEach((button) => {
+      button.disabled = true;
+      button.classList.add('is-submitting');
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-busy', 'true');
+      button.innerHTML = '<span class="review-submit-spinner" aria-hidden="true"></span> Review submitted · Processing…';
+    });
+
+    statusText.textContent = 'Your review is being generated. Please wait; repeated clicks are disabled.';
+    statusText.classList.add('review-processing-status');
     if (stream) stream.getTracks().forEach((track) => track.stop());
     if (recordingBlobUrl) URL.revokeObjectURL(recordingBlobUrl);
   });

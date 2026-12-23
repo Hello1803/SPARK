@@ -17,6 +17,10 @@ A Flask MVP that guides a user through recording a short video resume, accepts a
 
 Open `http://127.0.0.1:5000/gd`. Four AI participants hold a campus-style group discussion, and the student can join in or just watch.
 
+## Mock Interview
+
+Open `http://127.0.0.1:5000/mock-interview`. Upload a resume or job description (PDF, DOCX, TXT, Markdown), or paste it in, then choose experience and difficulty. SPARK asks adaptive local-model questions, including answer-specific follow-ups, and offers a deliberate thinking-time control. Webcam coaching uses MediaPipe Face Landmarker in the browser; it records only aggregate sustained-look-away cues for feedback and **does not infer or label cheating**. The final 1–100 score is an explainable practice rubric based on answer coverage, depth, clarity, and role preparation.
+
 **Participants** (each is the same kind of LLM call with a different persona prompt):
 
 | Agent | Role | Behaviour |
@@ -41,9 +45,21 @@ Sides (for/against) are random each round; Rohan and Arjun always take opposite 
 
 **Choosing the AI** (automatic)
 
-Add any of `OPENAI_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NVIDIA_API_KEY`, `OPENROUTER_API_KEY` to `.env` and restart. Participants are spread across the configured providers. If one fails, the others are tried, then Ollama (if running), then clearly labelled demo lines. Each provider's model can be changed with its `*_MODEL` setting (see `.env.example`).
+Add any of `OPENAI_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NVIDIA_API_KEY`, `OPENROUTER_API_KEY` to `.env` and restart. Participants are spread across the configured providers. If one fails, the others are tried, then LM Studio, then Ollama (if running), then clearly labelled demo lines. Each provider's model can be changed with its `*_MODEL` setting (see `.env.example`).
 
-The video resume review uses only `OPENAI_API_KEY`.
+The video resume review uses OpenAI if a key is set, else LM Studio, else the built-in rubric.
+
+### LM Studio (local models)
+1. In LM Studio, download a chat model and start the local server (Developer tab), default port 1234.
+2. Optional: set `LM_STUDIO_MODEL` in `.env`. Set `PREFER_LOCAL=1` if you also have cloud keys but want LM Studio used first.
+3. For the video review, load the model with a context length of 8192 or more.
+
+LM Studio does not do speech-to-text; see below.
+
+### Offline video resume
+Run `python setup_offline.py` once while online (Docker does it during `docker compose up -d --build`). It downloads the posture and eye-contact detectors and a Whisper speech model into `vendor/`. After that the coaches and transcription work without internet. FFmpeg is still required. For offline feedback, use LM Studio.
+
+Group Discussion also uses these: the microphone button transcribes with the local Whisper model, and participants speak with Kokoro neural voices (Python 3.10 to 3.13). Without the downloads it falls back to the browser's speech features.
 
 **GD files**
 
@@ -55,14 +71,14 @@ gd/agents.py     builds each agent's prompt and cleans up the reply
 gd/floor.py      floor manager: who speaks next
 gd/session.py    the GD flow: opening -> discussion rounds -> conclusion
 gd/routes.py     /gd page and JSON API: /gd/start, /gd/step, /gd/speak
-gd/report.py     placeholder for the participation report (next step)
+gd/report.py     participation report and scoring after a joined discussion
 templates/gd.html, static/js/gd.js, static/css/gd.css   the GD page
 ```
 
 **Notes**
 - GD sessions are kept in server memory, so they are lost when the server restarts (including debug auto-reload).
 - In Docker, `OLLAMA_URL` is set to `http://host.docker.internal:11434` so the container can reach Ollama on the host computer.
-- Not built yet: the participation report and AI feedback on the student's points.
+- After a discussion you joined, a participation report scores five areas out of 20 each, using the same AI providers (or a basic rubric if none are available).
 
 ## Run locally
 

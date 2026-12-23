@@ -15,6 +15,11 @@ COPY requirements.txt .
 # 4. Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
+# 4b. Download the offline coach and speech models (needs internet at build time only)
+ARG WHISPER_MODEL=base.en
+COPY setup_offline.py .
+RUN WHISPER_MODEL=$WHISPER_MODEL python setup_offline.py
+
 # 5. Copy the application files
 COPY . .
 

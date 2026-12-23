@@ -1,3 +1,5 @@
+- Group Discussion: participation report with score, offline Kokoro voices, offline voice input.
+- Offline video resume: local MediaPipe files and faster-whisper transcription (`setup_offline.py`).
 # Changes: updated Video Resume (Phase 2, Step 1) merged into SPARK
 
 - `templates/index.html`, `static/js/recorder.js`, `static/css/style.css`: replaced with the Phase 2 version (live posture, eye-contact and lighting coaches, auto-advancing prompts). SPARK's module navigation is kept.
@@ -6,6 +8,8 @@
 - Layout: record buttons sit directly under the camera, coach panels below them.
 - `templates/result.html`: styled report, same header and navigation as the other pages.
 - `gd/`, `providers/`, `config/`: unchanged.
+
+- Added LM Studio support for Group Discussion and video resume feedback (`providers/lmstudio_provider.py`).
 
 ---
 
@@ -65,5 +69,12 @@ Without Ollama or an API key, the GD still runs using pre-written demo lines.
 These are fixed in Version B but deliberately not touched here:
 - The result page (`result.html`) uses CSS classes that no longer exist in `style.css`, so it looks unstyled.
 - "Save Recording" saves files to `uploads/recordings/` that are never used by the review and never deleted.
-- Brand name differs between pages ("VideoPilot" vs "VR Coach"), and the project is SPARK.
+- Branding is unified across the Video Resume Coach, Group Discussion Simulator, and feedback report as SPARK.
 - Hardcoded fallback secret key; debug `print` in the `/` route.
+
+
+## SPARK update (27 Nov 2026)
+- Unified user-facing branding as SPARK across the Video Resume Coach, GD Simulator, and feedback report.
+- Added live multi-person warning to webcam recording. MediaPipe FaceLandmarker now tracks up to five faces, confirms multiple faces over a short interval to reduce flicker, and clears the warning after a sustained single-person frame.
+- Added a visible warning overlay in the camera preview and a compact FRAME status in the live-coach panel.
+- Consolidated posture, eye-contact, lighting, and frame guidance into one compact panel to reduce scrolling.

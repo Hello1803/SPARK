@@ -88,3 +88,9 @@ code{font-size:11px;background:#0b1427;border:1px solid #2a3856;border-radius:5p
 .msg-pass{align-self:flex-end;font-size:11px;color:#8593af;font-style:italic;padding:2px 6px}
 .person.you .person-info strong::after{content:' (you)';color:#8593af;font-weight:400}
 @media(max-width:560px){.gd-modes{grid-template-columns:1fr}.your-turn-actions{flex-wrap:wrap}.your-turn-actions .composer-hint{width:100%}}
+
+/* participation report */
+.gd-report{margin:16px 0;text-align:left}
+.gd-breakdown{display:grid;grid-template-columns:minmax(0,max-content) minmax(60px,1fr) auto;gap:9px 12px;align-items:center;margin-top:18px;font-size:12px;color:#aab6ce}
+.gd-breakdown progress{width:100%;height:8px;accent-color:#7c8cff}
+.gd-report-note{font-size:11px;line-height:1.6;color:var(--muted)}

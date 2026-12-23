@@ -4,9 +4,11 @@ import json
 import subprocess
 import tempfile
 from pathlib import Path
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, send_from_directory
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
+from providers import lmstudio_provider as lmstudio
+from providers import local_whisper
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -32,6 +34,8 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 # Group Discussion simulator (all its code lives in the gd/ folder, pages under /gd)
 from gd import gd_bp  # noqa: E402
 app.register_blueprint(gd_bp)
+from mock import mock_bp  # noqa: E402
+app.register_blueprint(mock_bp)
 
 
 def allowed_file(filename):
@@ -91,14 +95,25 @@ def extract_audio(video_path: Path):
 
 
 def transcribe_video(video_path: Path):
-    """Use OpenAI speech-to-text when an API key and FFmpeg are available."""
+    """Speech-to-text: the offline Whisper model first, else OpenAI if a key is set."""
     api_key = os.getenv("OPENAI_API_KEY")
-    if not api_key:
-        return None, "Add a transcript manually, or configure OPENAI_API_KEY and FFmpeg for automatic transcription."
+    offline = local_whisper.available()
+    if not offline and not api_key:
+        return None, "Automatic transcription is not set up. Run python setup_offline.py once, or enter the transcript manually."
     audio_path = extract_audio(video_path)
     if not audio_path:
         return None, "FFmpeg was not found or could not extract audio. Please enter the transcript manually."
     try:
+        if offline:
+            try:
+                text = local_whisper.transcribe(audio_path)
+                if text:
+                    return text, None
+                return None, "No speech was detected in the video. Please check the audio or enter the transcript manually."
+            except Exception as exc:
+                print(f"Offline transcription failed: {type(exc).__name__}: {exc}")
+                if not api_key:
+                    return None, f"Offline transcription failed ({type(exc).__name__}). Please enter the transcript manually."
         from openai import OpenAI
         client = OpenAI(api_key=api_key)
         with audio_path.open("rb") as audio_file:
@@ -145,23 +160,52 @@ def local_feedback(transcript: str, target_role: str):
         "strengths": strengths[:4],
         "improvements": improvements[:5],
         "suggested_script": "Hello, my name is [Name]. I am pursuing [Degree] at [Institution]. My key skills include [2–3 relevant skills]. I have worked on [Project/Experience], where I [specific contribution or result]. I am interested in the [Target Role] because [reason]. I look forward to contributing my skills and learning with your team. Thank you.",
-        "mode": "Basic rubric (configure OPENAI_API_KEY for LLM feedback)",
+        "mode": "Basic rubric (add OPENAI_API_KEY or start LM Studio for AI feedback)",
+    }
+
+
+COACH_SYSTEM = (
+    "You are SPARK, a professional and fair "
+    "AI interview communication coach. "
+    "Your evaluations must be evidence-based, "
+    "constructive and specific."
+)
+
+
+def _openai_reply(prompt):
+    from openai import OpenAI
+
+    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+    response = client.chat.completions.create(
+        model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        messages=[
+            {"role": "system", "content": COACH_SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        response_format={"type": "json_object"},
+        temperature=0.3,
+    )
+    return response.choices[0].message.content
+
+
+def _parse_feedback(text, mode):
+    """Read the JSON object in a model reply (local models may add text around it)."""
+    data = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    strengths = data.get("strengths", [])
+    improvements = data.get("improvements", [])
+    return {
+        "score": max(0, min(100, int(data["score"]))),
+        "summary": str(data.get("summary", "")),
+        "strengths": strengths if isinstance(strengths, list) else [],
+        "improvements": improvements if isinstance(improvements, list) else [],
+        "suggested_script": str(data.get("suggested_script", "")),
+        "mode": mode,
     }
 
 
 def llm_feedback(transcript: str, target_role: str):
-    api_key = os.getenv("OPENAI_API_KEY")
-
-    if not api_key:
-        return local_feedback(transcript, target_role)
-
-    try:
-        from openai import OpenAI
-
-        client = OpenAI(api_key=api_key)
-
-        prompt = f"""
-You are VideoPilot, an expert AI interview communication coach.
+    prompt = f"""
+You are SPARK, an expert AI interview communication coach.
 
 Your task is to evaluate a candidate's spoken interview introduction
 using ONLY the transcript provided.
@@ -256,59 +300,52 @@ Return ONLY valid JSON in this exact structure:
 }}
 """
 
-        response = client.chat.completions.create(
-            model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "You are VideoPilot, a professional and fair "
-                        "AI interview communication coach. "
-                        "Your evaluations must be evidence-based, "
-                        "constructive and specific."
-                    )
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
-            response_format={"type": "json_object"},
-            temperature=0.3,
-        )
+    attempts = []
+    if os.getenv("OPENAI_API_KEY"):
+        attempts.append(("SPARK AI Evaluation", lambda: _openai_reply(prompt)))
+    model = lmstudio.pick_model()
+    if model:
+        local = (f"SPARK AI Evaluation (LM Studio: {model})",
+                 lambda: lmstudio.chat(model, COACH_SYSTEM, prompt, temperature=0.3, max_tokens=2500, timeout=300))
+        if os.getenv("PREFER_LOCAL", "0") == "1":
+            attempts.insert(0, local)
+        else:
+            attempts.append(local)
 
-        data = json.loads(response.choices[0].message.content)
-        # Validate and normalise the AI response
-        score = int(data.get("score", 0))
+    for mode, ask in attempts:
+        try:
+            return _parse_feedback(ask(), mode)
+        except Exception as exc:
+            print(f"AI feedback failed ({mode}): {type(exc).__name__}: {exc}")
 
-        feedback = {
-            "score": max(0, min(100, score)),
-            "summary": str(data.get("summary", "")),
-            "strengths": data.get("strengths", []),
-            "improvements": data.get("improvements", []),
-            "suggested_script": str(data.get("suggested_script", "")),
-            "mode": "VideoPilot AI Evaluation"
-        }
-
-        if not isinstance(feedback["strengths"], list):
-            feedback["strengths"] = []
-
-        if not isinstance(feedback["improvements"], list):
-            feedback["improvements"] = []
-
-        return feedback
-
-    except Exception as exc:
-        print("AI FEEDBACK ERROR:", type(exc).__name__, str(exc))
-
-        result = local_feedback(transcript, target_role)
+    result = local_feedback(transcript, target_role)
+    if attempts:
         result["mode"] = "Basic rubric (AI request unavailable)"
-        return result
+    return result
 
 
 @app.route("/", methods=["GET"])
 def index():
     return render_template("index.html")
+
+
+@app.route("/contact", methods=["GET"])
+def contact():
+    team = [
+        {"name": "Avinash Sharma", "email": "as9577735@gmail.com", "phone": "9153504378", "initials": "AS"},
+        {"name": "Kajal Lakra", "email": "lakrakajal1671@gmail.com", "phone": "7765047210", "initials": "KL"},
+        {"name": "Shreya Pandey", "email": "shreyapandey6543210@gmail.com", "phone": "7294157262", "initials": "SP"},
+        {"name": "Snehal Tirkey", "email": "snehaltirkey3@gmail.com", "phone": "8815165812", "initials": "ST"},
+    ]
+    return render_template("contact.html", team=team)
+
+
+@app.route("/vendor/mediapipe/<path:filename>")
+def mediapipe_files(filename):
+    # Set the types explicitly: some Windows machines report the wrong one for .mjs.
+    types = {".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm"}
+    return send_from_directory(BASE_DIR / "vendor" / "mediapipe", filename,
+                               mimetype=types.get(Path(filename).suffix, "application/octet-stream"))
 
 
 @app.route("/save-recording", methods=["POST"])
@@ -383,7 +420,7 @@ def review():
                 flash(note, "info")
 
     if not transcript:
-        flash("Please record or upload a video and provide a transcript. Automatic transcription needs an API key and FFmpeg.", "error")
+        flash("Please record or upload a video and provide a transcript. Automatic transcription needs setup_offline.py (or an API key) and FFmpeg.", "error")
         if saved_path:
             saved_path.unlink(missing_ok=True)
         return redirect(url_for("index"))

@@ -285,20 +285,93 @@
     submitTurn(text);
   });
   $('passBtn').addEventListener('click', () => submitTurn(''));
-    // ---------------------------------------------------------------- voice input
+  // ---------------------------------------------------------------- voice input
+  // Offline: record here, transcribe with Whisper on our server.
+  // Without the offline model: the browser's speech service (needs internet).
+  const offline = document.body.dataset;
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  
+  const useLocalStt = offline.localStt === '1' && !!window.MediaRecorder && !!navigator.mediaDevices?.getUserMedia;
+  const MIC_LABEL = '🎤 Speak aloud';
   let recognizer = null;
   let listening = false;
   let finalText = '';
-    function stopListening() {
-    if (recognizer && listening) recognizer.abort();   // abort = stop AND throw away unfinished words
+  let micRecorder = null;
+  let micTake = 0;      // changes whenever a take is thrown away
+  let micTimer = null;
+
+  function micIdle() {
     listening = false;
-    finalText = '';
-    $('micBtn').textContent = '🎤 Speak aloud';
+    clearTimeout(micTimer);
+    $('micBtn').textContent = MIC_LABEL;
+    $('micBtn').disabled = false;
+    $('speakBtn').disabled = false;
   }
 
-  if (!SpeechRecognition) {
+  function stopListening() {
+    micTake += 1;
+    if (micRecorder && micRecorder.state !== 'inactive') micRecorder.stop();
+    if (recognizer && listening) recognizer.abort();   // abort = stop AND throw away unfinished words
+    finalText = '';
+    micIdle();
+    setStatus('');
+  }
+
+  async function startRecording() {
+    const take = ++micTake;
+    showError($('speakError'), '');
+    $('micBtn').disabled = true;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      micIdle();
+      showError($('speakError'), err.name === 'NotAllowedError'
+        ? 'Microphone access was blocked. Click the lock icon in the address bar to allow it.'
+        : 'No microphone could be opened. Check that one is connected.');
+      return;
+    }
+    const release = () => stream.getTracks().forEach((t) => t.stop());
+    if (take !== micTake) { release(); return; }
+
+    const chunks = [];
+    micRecorder = new MediaRecorder(stream);
+    micRecorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    micRecorder.onstop = async () => {
+      release();
+      if (take !== micTake) return;
+      $('micBtn').textContent = 'Transcribing…';
+      $('micBtn').disabled = true;
+      $('speakBtn').disabled = true;
+      setStatus('Turning your speech into text', true);
+      try {
+        const body = new FormData();
+        body.append('audio', new Blob(chunks), 'speech.webm');
+        const res = await fetch('/gd/transcribe', { method: 'POST', body });
+        const data = await res.json().catch(() => ({ message: 'Unexpected server response.' }));
+        if (take !== micTake) return;
+        if (!res.ok || !data.ok) throw new Error(data.message || 'Transcription failed.');
+        if (!data.text) throw new Error('No speech heard. Try again, a little closer to the mic.');
+        $('messageInput').value = `${$('messageInput').value} ${data.text}`.trim().slice(0, 1200);
+      } catch (err) {
+        if (take === micTake) showError($('speakError'), err.message);
+      }
+      if (take === micTake) { micIdle(); setStatus(''); }
+    };
+    micRecorder.start();
+    listening = true;
+    $('micBtn').disabled = false;
+    $('speakBtn').disabled = true;
+    $('micBtn').textContent = '■ Stop and transcribe';
+    setStatus('Listening… press Stop when you finish.');
+    micTimer = setTimeout(() => micRecorder.state !== 'inactive' && micRecorder.stop(), 120000);
+  }
+
+  if (useLocalStt) {
+    $('micBtn').addEventListener('click', () => {
+      if (listening) { listening = false; if (micRecorder.state !== 'inactive') micRecorder.stop(); return; }
+      startRecording();
+    });
+  } else if (!SpeechRecognition) {
     $('micBtn').hidden = true;            // this browser can't do speech-to-text
   } else {
     recognizer = new SpeechRecognition();
@@ -324,7 +397,7 @@
 
         recognizer.onerror = (e) => {
       const tips = {
-        'network': 'Speech service unreachable. Use Chrome or Edge, and check your internet or VPN.',
+        'network': 'The online speech service is unreachable. Run python setup_offline.py once to use offline speech-to-text.',
         'not-allowed': 'Microphone access was blocked. Click the lock icon in the address bar to allow it.',
         'no-speech': 'No speech heard. Try again, a little closer to the mic.',
       };
@@ -342,7 +415,8 @@
 
   // ---------------------------------------------------------------- voice output
   const synth = window.speechSynthesis;
-  let voicesOn = !!synth;
+  const useLocalTts = document.body.dataset.localTts === '1';
+  let voicesOn = useLocalTts || !!synth;
   let voices = [];
 
   function loadVoices() {
@@ -351,7 +425,7 @@
   if (synth) {
     loadVoices();
     synth.onvoiceschanged = loadVoices;   // Chrome loads its voices a moment after the page
-  } else {
+  } else if (!useLocalTts) {
     $('voiceBtn').hidden = true;
   }
 
@@ -364,9 +438,9 @@
     meera:     { pick: 4, pitch: 1.3, rate: 0.95 },
   };
 
-  function speakTurn(turn) {
+  function speakWithBrowser(turn) {
     return new Promise((resolve) => {
-      if (!voicesOn || !synth || turn.id === 'student' || turn.kind === 'pass') return resolve();
+      if (!synth) return resolve();
       const idx = Object.keys(state.agents).indexOf(turn.id);
       const style = VOICE_STYLE[turn.id] || (idx >= 0 ? {pick: idx+1, pitch: 0.85 + idx*0.07, rate: 1} : VOICE_STYLE.moderator);
       const utter = new SpeechSynthesisUtterance(turn.text);
@@ -376,14 +450,56 @@
       utter.onend = resolve;     // finished speaking -> let the GD continue
       utter.onerror = resolve;   // never get stuck if speech fails
       setTimeout(resolve, 4000 + turn.text.length * 120);  // safety net: Chrome sometimes never fires onend
-      speakTurn.current = utter; // keep a reference, or Chrome may garbage-collect it mid-sentence
+      speakWithBrowser.current = utter; // keep a reference, or Chrome may garbage-collect it mid-sentence
       synth.speak(utter);
     });
   }
 
+  // Offline neural voices: one request per sentence, preparing the next while one plays.
+  let stopAudio = () => {};
+
+  async function fetchVoice(speaker, text) {
+    const res = await fetch('/gd/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ speaker, text }),
+    });
+    if (!res.ok) throw new Error('voice unavailable');
+    return res.blob();
+  }
+
+  function play(blob) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      const done = () => { audio.pause(); URL.revokeObjectURL(url); resolve(); };
+      stopAudio = done;
+      audio.onended = done;
+      audio.onerror = done;
+      audio.play().catch(done);
+    });
+  }
+
+  async function speakTurn(turn) {
+    if (!voicesOn || turn.id === 'student' || turn.kind === 'pass') return;
+    if (!useLocalTts) { await speakWithBrowser(turn); return; }
+    const parts = turn.text.match(/[^.!?]+[.!?]*["']?\s*/g) || [turn.text];
+    const get = (i) => (i < parts.length ? fetchVoice(turn.id, parts[i].trim()).catch(() => null) : null);
+    let next = get(0);
+    for (let i = 0; i < parts.length && voicesOn; i++) {
+      const blob = await next;
+      next = get(i + 1);
+      if (!blob) {
+        if (i === 0) await speakWithBrowser(turn);   // fall back to the browser voice
+        return;
+      }
+      if (voicesOn) await play(blob);
+    }
+  }
+
   $('voiceBtn').addEventListener('click', () => {
     voicesOn = !voicesOn;
-    if (!voicesOn) synth.cancel();   // stop talking right away
+    if (!voicesOn) { stopAudio(); if (synth) synth.cancel(); }   // stop talking right away
     $('voiceBtn').textContent = voicesOn ? '🔊 Voices on' : '🔇 Voices off';
   });
 
@@ -403,9 +519,50 @@
     renderPeople();
     $('pauseBtn').disabled = true;
     $('doneText').textContent = state.mode === 'join'
-      ? 'Nice work. Your participation report is the next step we build.'
+      ? 'Nice work. Your participation report is below.'
       : 'Try joining the next one yourself.';
+    if (state.mode === 'join') loadReport();
     $('doneBox').hidden = false;
+  }
+
+  function listColumn(title, items, className) {
+    const column = el('div');
+    const list = el('ul', className);
+    items.forEach((item) => list.append(el('li', '', item)));
+    column.append(el('h3', '', title), list);
+    return column;
+  }
+
+  async function loadReport() {
+    const root = $('reportBox');
+    root.hidden = false;
+    root.replaceChildren(el('p', 'gd-report-note', 'Scoring your discussion… a local model can take a minute.'));
+    try {
+      const { report } = await api('report', { session_id: state.sessionId });
+      const circle = el('div', 'score-circle');
+      circle.append(el('strong', '', String(report.score)), el('small', '', '/100'));
+      const intro = el('div');
+      intro.append(el('h2', '', 'Your GD score'), el('p', '', report.summary));
+      const top = el('div', 'score-area');
+      top.append(circle, intro);
+      const bars = el('div', 'gd-breakdown');
+      report.breakdown.forEach((item) => {
+        const bar = el('progress');
+        bar.max = 20;
+        bar.value = item.score;
+        bars.append(el('span', '', item.name), bar, el('span', '', `${item.score}/20`));
+      });
+      const grid = el('div', 'report-grid');
+      grid.append(listColumn('What is working', report.strengths, 'good'), listColumn('What to improve', report.improvements, 'improve'));
+      const m = report.metrics;
+      root.replaceChildren(top, bars, grid, el('p', 'gd-report-note',
+        `You spoke ${m.turns} time(s), ${m.words} words (${m.share}% of the discussion), passed ${m.passes} time(s). ${report.mode}. A practice aid, not a hiring decision.`));
+    } catch (err) {
+      const retry = el('button', 'btn btn-quiet', 'Try again');
+      retry.type = 'button';
+      retry.addEventListener('click', loadReport);
+      root.replaceChildren(el('p', 'gd-report-note', `Could not create the report: ${err.message}`), retry);
+    }
   }
 
   $('pauseBtn').addEventListener('click', () => {

@@ -111,5 +111,5 @@ def generate_turn(session, agent, kind):
             return text, f"{provider}: {model}"
         except Exception as exc:
             session.failed_providers.add(provider)
-            print(f"GD provider {provider} failed: {type(exc).__name__}")
+            print(f"GD provider {provider} ({model}) failed: {type(exc).__name__}: {str(exc)[:300]}")
     return _demo_line(session, agent, kind), "demo"

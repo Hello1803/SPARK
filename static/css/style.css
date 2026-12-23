@@ -197,13 +197,13 @@
 
 /* ---- Recording studio placement: controls stay directly under the camera ---- */
 @media (min-width:851px){
-.recording-panel{grid-template-rows:auto auto auto auto}
+.recording-panel{grid-template-rows:auto auto auto auto auto}
 .recording-head{grid-row:1}
 .camera-wrap{grid-row:2;align-self:start}
-.record-controls{grid-row:3}
-.record-status{grid-row:4}
-.recording-panel>.posture-coach{grid-column:1}
-.coach-card{grid-row:2 / span 6;align-self:start}
+.compact-coach{grid-column:1;grid-row:3;margin:0 0 8px}
+.record-controls{grid-row:4}
+.record-status{grid-row:5}
+.coach-card{grid-row:2 / span 7;align-self:start}
 }
 /* ---- Feedback report ---- */
 .result-page .muted{color:var(--muted);font-size:13px}
@@ -212,3 +212,91 @@
 .result-page .report{padding:25px;border:1px solid var(--line);border-radius:18px;background:#101a2e}
 .result-page a.btn{text-decoration:none}
 @media(max-width:560px){.report-grid{grid-template-columns:1fr}.score-area{flex-direction:column;align-items:flex-start}}
+
+/* SPARK unified compact live coach: keeps guidance visible without scrolling */
+.compact-coach{margin:10px 0 8px;padding:10px 12px;border:1px solid rgba(130,150,255,.24);border-radius:12px;background:linear-gradient(135deg,rgba(20,30,55,.88),rgba(13,21,39,.92));}
+.compact-coach-head{display:flex;align-items:center;gap:7px;margin-bottom:7px;font-size:10px;letter-spacing:.8px;color:#c9d3f3;}
+.compact-coach-icon{color:#a5aaff;font-size:14px;}
+.compact-coach-live{margin-left:auto;color:#69d9b0;font-size:8px;font-weight:700;letter-spacing:.8px;}
+.compact-coach-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}
+.compact-coach-item{min-width:0;padding:8px 9px;border:1px solid rgba(255,255,255,.055);border-radius:8px;background:rgba(255,255,255,.035);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px 7px;}
+.compact-coach-key{font-size:8px;font-weight:800;letter-spacing:.7px;color:#8fa0c4;}
+.compact-coach-value{font-size:10px;font-weight:700;color:#dce5fa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.compact-coach-status{font-size:7px;font-weight:800;letter-spacing:.4px;color:#9aa8c5;}
+.compact-coach-item p{grid-column:1/-1;margin:0;font-size:9px;line-height:1.35;color:#94a3bf;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;}
+.compact-coach-item.good{border-color:rgba(84,214,155,.12);}
+.compact-coach-item.good .compact-coach-status{color:#54d69b;}
+.compact-coach-item.warning{border-color:rgba(255,189,105,.18);background:rgba(255,189,105,.045);}
+.compact-coach-item.warning .compact-coach-status{color:#ffbd69;}
+.compact-coach-item.error{border-color:rgba(255,107,130,.45);background:rgba(255,107,130,.12);}
+.compact-coach-item.error .compact-coach-key,.compact-coach-item.error .compact-coach-status{color:#ff8798;}
+.compact-coach-item.error .compact-coach-value{color:#ffd2d9;}
+@media(max-width:1099px){.compact-coach-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:700px){.compact-coach-grid{grid-template-columns:minmax(0,1fr);}}
+@media(max-width:560px){.compact-coach{padding:8px;margin:8px 0;}.compact-coach-grid{gap:4px;}.compact-coach-item{padding:5px 6px;gap:3px 5px;}.compact-coach-key{font-size:7px;}.compact-coach-value{font-size:9px;}.compact-coach-status{font-size:6px;}.compact-coach-item p{font-size:8px;}}
+
+.multi-person-overlay{position:absolute;z-index:5;top:48px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);padding:8px 12px;border:1px solid #ff6b8290;border-radius:9px;background:rgba(70,16,31,.92);color:#ffd5dc;font-size:10px;font-weight:800;letter-spacing:.2px;text-align:center;box-shadow:0 5px 20px #0005;}
+.multi-person-overlay[hidden]{display:none;}
+
+/* SPARK recording workspace: guide | camera | live coach */
+@media (min-width: 1100px) {
+  .studio { grid-template-columns: minmax(0,1fr); }
+  .setup-panel, .transcript-panel { grid-column: 1/-1; }
+  .recording-panel {
+    display:grid;
+    grid-template-columns:minmax(230px,.82fr) minmax(420px,1.55fr) minmax(235px,.82fr);
+    grid-template-rows:auto auto auto auto auto;
+    gap:14px;
+    align-items:start;
+  }
+  .recording-head { grid-column:1/-1; grid-row:1; margin-bottom:0; }
+  .coach-card { grid-column:1; grid-row:2/5; margin:0; position:static; height:fit-content; }
+  .camera-wrap { grid-column:2; grid-row:2; height:clamp(300px,32vw,440px); }
+  .compact-coach { grid-column:3; grid-row:2/5; margin:0; align-self:stretch; }
+  .record-controls { grid-column:2; grid-row:3; margin:0; justify-content:center; }
+  .record-status { grid-column:2; grid-row:4; margin:0; text-align:center; }
+  .continuous-roadmap { grid-column:1; grid-row:6; }
+  .recording-tips { grid-column:2; grid-row:6; margin-top:0; }
+  .quick-review-btn { flex:1 1 100%; }
+}
+@media (min-width:851px) and (max-width:1099px) {
+  .studio { grid-template-columns:minmax(0,1fr); }
+  .recording-panel { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(260px,.8fr); gap:12px; }
+  .recording-head { grid-column:1/-1; }
+  .camera-wrap { grid-column:1; grid-row:2; height:340px; }
+  .coach-card { grid-column:2; grid-row:2/5; margin:0; position:static; }
+  .compact-coach { grid-column:1/-1; grid-row:6; margin:0; }
+  .record-controls,.record-status { grid-column:1; }
+  .record-controls { grid-row:4; }
+  .record-status { grid-row:5; }
+  .continuous-roadmap,.recording-tips { grid-column:1/-1; }
+}
+.setup-details,.review-details { padding:0; overflow:hidden; }
+.setup-summary,.review-summary { list-style:none; display:flex; align-items:center; gap:12px; padding:16px 20px; cursor:pointer; }
+.setup-summary::-webkit-details-marker,.review-summary::-webkit-details-marker { display:none; }
+.setup-summary .section-kicker,.review-summary .section-kicker { margin:0; flex-shrink:0; }
+.setup-summary-copy,.review-summary-copy { font-size:11px; color:#8796b5; margin-left:auto; }
+.details-chevron { color:#aab6ff; font-size:18px; transition:transform .2s; }
+.setup-details[open] .details-chevron,.review-details[open] .details-chevron { transform:rotate(180deg); }
+.setup-details-content,.review-details-content { padding:0 22px 22px; }
+.setup-details-content h2 { margin-top:6px; }
+.review-summary { border-bottom:0; }
+.review-details[open] .review-summary { border-bottom:1px solid var(--line); margin-bottom:16px; }
+.quick-review-btn { white-space:nowrap; }
+@media(max-width:850px) {
+  .setup-summary,.review-summary { flex-wrap:wrap; padding:14px 16px; }
+  .setup-summary-copy,.review-summary-copy { margin-left:0; flex:1 1 100%; }
+  .details-chevron { margin-left:auto; }
+  .setup-details-content,.review-details-content { padding:0 16px 18px; }
+  .quick-review-btn { width:100%; }
+}
+
+/* Live coach cards: intentionally one vertical column on desktop, with compact readable rows */
+@media (min-width:1100px){.compact-coach-grid{grid-template-columns:minmax(0,1fr);gap:8px}.compact-coach-item{padding:10px 11px;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}.compact-coach-key{grid-column:1;grid-row:1}.compact-coach-value{grid-column:1;grid-row:2;white-space:normal}.compact-coach-status{grid-column:2;grid-row:1/3;align-self:center}.compact-coach-item p{grid-column:1/-1;-webkit-line-clamp:2;font-size:10px}.compact-coach{height:100%;}}
+
+/* Clear, persistent feedback while the video-resume review is being submitted. */
+.btn.is-submitting { opacity: 1; cursor: wait; filter: saturate(.75); transform: none; }
+.btn.is-submitting:hover { transform: none; filter: saturate(.75); }
+.review-submit-spinner { width: 13px; height: 13px; display: inline-block; border: 2px solid rgba(255,255,255,.38); border-top-color: #fff; border-radius: 50%; animation: review-spin .75s linear infinite; flex: 0 0 auto; }
+@keyframes review-spin { to { transform: rotate(360deg); } }
+.review-processing-status { color: #b9c7ff; font-weight: 600; }
